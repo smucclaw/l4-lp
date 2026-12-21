@@ -1,5 +1,7 @@
 (ns build
-  (:require [clojure.tools.build.api :as b]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.tools.build.api :as b]
             [clojure.edn :as edn]))
 
 (def project (-> (edn/read-string (slurp "deps.edn"))
@@ -37,18 +39,38 @@
               :jar-file jar-file
               :class-dir class-dir}))
 
+(defn- swipl-info []
+  (let [{:keys [exit out err]}
+        (b/process {:command-args ["swipl" "-q" "-g"
+                                   "current_prolog_flag(home, H), current_prolog_flag(arch, A), format('~w~n~w~n', [H, A]), halt"]
+                    :out :capture
+                    :err :capture})]
+    (when-not (zero? exit)
+      (throw (ex-info "Failed to query swipl flags" {:exit exit :err err})))
+    (let [[home arch] (str/split-lines (str/trim out))]
+      {:home home
+       :jpl-jar (str (io/file home "lib" "jpl.jar"))
+       :lib-dir (str (io/file home "lib" arch))})))
+
 (defn uber [_]
-  (clean nil)
-  (b/copy-dir {:src-dirs ["src" "resources"]
-               :target-dir class-dir})
-  (b/compile-clj {:basis basis
-                  :src-dirs ["src"]
-                  :class-dir class-dir
-                  :ns-compile '[l4-lp.main]})
-  (b/uber {:class-dir class-dir
-           :uber-file uber-file
-           :basis basis
-           :main 'l4-lp.main}))
+  (let [{:keys [home jpl-jar lib-dir]} (swipl-info)]
+    (when-not (.exists (io/file jpl-jar))
+      (throw (ex-info (str "jpl.jar not found at " jpl-jar) {:swipl-home home})))
+    (let [basis (b/create-basis
+                 {:project "deps.edn"
+                  :extra   {:deps {'org.jpl7/jpl {:local/root jpl-jar}}}})]
+      (clean nil)
+      (b/copy-dir {:src-dirs ["src" "resources"]
+                   :target-dir class-dir})
+      (b/compile-clj {:basis basis
+                      :src-dirs ["src"]
+                      :class-dir class-dir
+                      :ns-compile '[l4-lp.main]
+                      :java-opts [(str "-Djava.library.path=" lib-dir)]})
+      (b/uber {:class-dir class-dir
+               :uber-file uber-file
+               :basis basis
+               :main 'l4-lp.main}))))
 
 (defn deploy [opts]
   (jar opts)
