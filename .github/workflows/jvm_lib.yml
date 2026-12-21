@@ -60,13 +60,5 @@ jobs:
       - name: Precompile SWI-Prolog files to qlf
         run: bun build:swipl-public-qlf
 
-      - name: Inspect SWI-Prolog JPL files
-        run: |
-          swipl --version
-          dpkg -l 'swi-prolog*' || true
-          apt-cache search swi-prolog
-          apt-cache policy swi-prolog swi-prolog-nox swi-prolog-java || true
-          find /usr -iname '*jpl*' 2>/dev/null || true
-
       - name: Build JVM lib uberjar
         run: bb uber
