@@ -27,7 +27,7 @@ jobs:
       - name: Setup Clojure build tools
         uses: DeLaGuardo/setup-clojure@13.8.0
         with:
-          cli: 1.12.8.1686
+          cli: 1.12.8.1691
 
       - name: Setup cache for Clojure dependencies
         uses: actions/cache@v6
